@@ -8,7 +8,8 @@ services:
     pull_policy: always
     restart: unless-stopped
     environment:
-      ONEROUTER_API_KEY: ${ONEROUTER_API_KEY:?set ONEROUTER_API_KEY in the Environment tab}
+      # Set in the Environment tab; without it the app runs but jobs fail with a clear message.
+      ONEROUTER_API_KEY: ${ONEROUTER_API_KEY:-}
       VOICES: ${VOICES:-802e3bc2b27e49c2995d23ef70e6ac89:Default}
       KEEP_DAYS: ${KEEP_DAYS:-14}
     volumes:
