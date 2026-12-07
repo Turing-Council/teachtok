@@ -1,0 +1,72 @@
+# Builds the production image in CI (never on the council VM) and pushes
+# ghcr.io/turing-council/teachtok:<sha> and :main. On main it then asks Dokploy to redeploy,
+# which pulls :main. Without the deploy secrets the deploy job skips with a notice.
+name: Image
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/turing-council/teachtok
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ github.sha }}
+            ${{ env.IMAGE }}:main
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    permissions: {}
+    steps:
+      - name: Redeploy on Dokploy (application.deploy)
+        env:
+          DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
+          DOKPLOY_APPLICATION_ID: ${{ secrets.DOKPLOY_APPLICATION_ID }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+        run: |
+          if [ -z "$DOKPLOY_API_KEY" ] || [ -z "$DOKPLOY_APPLICATION_ID" ]; then
+            echo "::notice::Deploy secrets not set; redeploy the Dokploy app by hand (it pulls :main)."
+            exit 0
+          fi
+          body=$(jq -nc --arg id "$DOKPLOY_APPLICATION_ID" --arg t "GitHub ${GITHUB_SHA::7}" '{applicationId: $id, title: $t}')
+          # No -L: a Cloudflare Access redirect must fail the job.
+          status=$(curl -sS -o /tmp/resp -w '%{http_code}' --max-time 60 \
+            -X POST https://dokploy.turingcouncil.com/api/application.deploy \
+            -H "x-api-key: $DOKPLOY_API_KEY" \
+            -H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET" \
+            -H 'Content-Type: application/json' --data "$body") || status=000
+          if [ "${status:0:1}" != 2 ]; then
+            echo "::error::application.deploy answered HTTP $status"; head -c 500 /tmp/resp; exit 1
+          fi
