@@ -1,0 +1,20 @@
+# Production stack for the Dokploy Compose app "teachtok" (project teachtok). Pasted into Dokploy as a raw
+# compose file; keep both in sync. The image is built by .github/workflows/image.yml, nothing builds on
+# the VM. Domain tt.turingcouncil.com is set in Dokploy's Domains tab (service teachtok, port 8000) and
+# guarded by the Cloudflare Access app "teachtok".
+services:
+  teachtok:
+    image: ghcr.io/turing-council/teachtok:${IMAGE_TAG:-main}
+    pull_policy: always
+    restart: unless-stopped
+    environment:
+      ONEROUTER_API_KEY: ${ONEROUTER_API_KEY:?set ONEROUTER_API_KEY in the Environment tab}
+      VOICES: ${VOICES:-802e3bc2b27e49c2995d23ef70e6ac89:Default}
+      KEEP_DAYS: ${KEEP_DAYS:-14}
+    volumes:
+      - teachtok-data:/data
+    cpus: 1.0
+    mem_limit: 1536m
+
+volumes:
+  teachtok-data:

@@ -49,24 +49,24 @@ jobs:
     environment: production
     permissions: {}
     steps:
-      - name: Redeploy on Dokploy (application.deploy)
+      - name: Redeploy on Dokploy (compose.deploy)
         env:
           DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
-          DOKPLOY_APPLICATION_ID: ${{ secrets.DOKPLOY_APPLICATION_ID }}
+          DOKPLOY_COMPOSE_ID: ${{ secrets.DOKPLOY_COMPOSE_ID }}
           CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
           CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
         run: |
-          if [ -z "$DOKPLOY_API_KEY" ] || [ -z "$DOKPLOY_APPLICATION_ID" ]; then
-            echo "::notice::Deploy secrets not set; redeploy the Dokploy app by hand (it pulls :main)."
+          if [ -z "$DOKPLOY_API_KEY" ] || [ -z "$DOKPLOY_COMPOSE_ID" ]; then
+            echo "::notice::Deploy secrets not set; redeploy the Dokploy compose app by hand (it pulls :main)."
             exit 0
           fi
-          body=$(jq -nc --arg id "$DOKPLOY_APPLICATION_ID" --arg t "GitHub ${GITHUB_SHA::7}" '{applicationId: $id, title: $t}')
+          body=$(jq -nc --arg id "$DOKPLOY_COMPOSE_ID" --arg t "GitHub ${GITHUB_SHA::7}" '{composeId: $id, title: $t}')
           # No -L: a Cloudflare Access redirect must fail the job.
           status=$(curl -sS -o /tmp/resp -w '%{http_code}' --max-time 60 \
-            -X POST https://dokploy.turingcouncil.com/api/application.deploy \
+            -X POST https://dokploy.turingcouncil.com/api/compose.deploy \
             -H "x-api-key: $DOKPLOY_API_KEY" \
             -H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET" \
             -H 'Content-Type: application/json' --data "$body") || status=000
           if [ "${status:0:1}" != 2 ]; then
-            echo "::error::application.deploy answered HTTP $status"; head -c 500 /tmp/resp; exit 1
+            echo "::error::compose.deploy answered HTTP $status"; head -c 500 /tmp/resp; exit 1
           fi
